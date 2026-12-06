@@ -1,0 +1,29 @@
+{
+  "name": "KERBSTRIKE // 極速路肩 3D",
+  "short_name": "KERBSTRIKE",
+  "description": "完全離線 3D WebGL 賽車遊戲（支援手機陀螺儀、觸控、手把及電腦鍵盤）",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#080a0f",
+  "theme_color": "#080a0f",
+  "categories": [
+    "games",
+    "racing"
+  ],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
