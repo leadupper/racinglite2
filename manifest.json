@@ -1,7 +1,7 @@
 {
-  "name": "KERBSTRIKE",
-  "short_name": "KERBSTRIKE",
-  "description": "公路賽車手",
+  "name": "KERBSTRIKE 2",
+  "short_name": "KERBSTRIKE 2",
+  "description": "公路賽車手 2",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
