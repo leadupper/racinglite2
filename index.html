@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>KERBSTRIKE 2</title>
+<title>KERBSTRIKE</title>
 <meta name="theme-color" content="#080a0f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1990,7 +1990,16 @@
           fresAmt = 0.68;
         } else {
           float camD = length(uCamPos - vWorldPos);
-          base = mix(base, vColor * 0.72, clamp(camD * 0.0018, 0.0, 0.55));
+          // Subtle snow crystal micro-glint when terrain is bright snow-white
+          float snowMask = smoothstep(0.68, 0.85, min(vColor.r, min(vColor.g, vColor.b)));
+          if (snowMask > 0.05) {
+            float drift = sin(vWorldPos.x * 0.14 + cos(vWorldPos.z * 0.11) * 2.0) * 0.04;
+            N = normalize(N + vec3(drift, 0.0, -drift * 0.8) * snowMask);
+            float glint = step(0.992, hash21(floor(vWorldPos.xz * 7.5)));
+            specStr = mix(specStr, 0.55 + glint * 1.4, snowMask);
+            shin = mix(shin, 42.0 + glint * 120.0, snowMask);
+          }
+          base = mix(base, vColor * 0.82, clamp(camD * 0.0016, 0.0, 0.48));
         }
       }
 
@@ -2154,7 +2163,7 @@
   let mainProg = null, skyProg = null, particleProg = null;
   let mainLocs = null, skyLocs = null, partLocs = null;
   let _activeProg = null;
-  let roadTex = null, groundTex = null, buildingTex = null, wallTex = null, shadowTex = null, tireTex = null;
+  let roadTex = null, groundTex = null, snowGroundTex = null, buildingTex = null, wallTex = null, shadowTex = null, tireTex = null;
   let smokeTex = null, sparkTex = null, waterTex = null;
   const MAX_PARTICLES = 560;
   let particleVBO = null, particleIBO = null;
@@ -2472,6 +2481,30 @@
         g.addColorStop(1, 'rgba(52,64,46,0)');
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(gx, gy, gr, 0, Math.PI*2); ctx.fill();
+      }
+    }, 512);
+
+    snowGroundTex = makeProceduralTexture((ctx, s) => {
+      // Crisp cool-white base with subtle wind-blown snowdrifts & ice-crystal micro-grain
+      ctx.fillStyle = '#eef3fa';
+      ctx.fillRect(0, 0, s, s);
+      // Soft wind-swept drift bands
+      for (let i = 0; i < 42; i++) {
+        const y = Math.random() * s;
+        const h = 10 + Math.random() * 28;
+        const grad = ctx.createLinearGradient(0, y, s, y + (Math.random() - 0.5) * 40);
+        const shade = Math.random() < 0.5 ? 'rgba(205,218,236,0.22)' : 'rgba(255,255,255,0.28)';
+        grad.addColorStop(0, 'rgba(230,238,248,0)');
+        grad.addColorStop(0.5, shade);
+        grad.addColorStop(1, 'rgba(230,238,248,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, y, s, h);
+      }
+      // Fine powder grain
+      for (let i = 0; i < 24000; i++) {
+        const v = 222 + Math.floor(Math.random() * 33);
+        ctx.fillStyle = `rgb(${v-4},${v},${Math.min(255, v+5)})`;
+        ctx.fillRect(Math.random()*s, Math.random()*s, 1.8, 1.8);
       }
     }, 512);
 
@@ -3653,6 +3686,18 @@
             ring1.push([tx + Math.cos(a) * r1, y1, tz + Math.sin(a) * r1]);
           }
           foliage.addSmoothLoft([ring0, ring1], false, () => cLayer);
+          if (track.def.biome === 'snow' || track.def.weather === 'snowing') {
+            const sRing0 = [], sRing1 = [];
+            for (let s = 0; s <= segs; s++) {
+              const a = (s / segs) * Math.PI * 2 + l * 0.55;
+              const jag = (s % 2 === 0) ? 1.04 : 0.82;
+              const sr0 = r0 * 0.88 * jag;
+              const sr1 = r1 * 0.92;
+              sRing0.push([tx + Math.cos(a) * sr0, y0 + (y1 - y0) * 0.30, tz + Math.sin(a) * sr0]);
+              sRing1.push([tx + Math.cos(a) * sr1, y1 + 0.14, tz + Math.sin(a) * sr1]);
+            }
+            foliage.addSmoothLoft([sRing0, sRing1], false, (ri) => ri === 0 ? [0.76, 0.84, 0.94] : [0.95, 0.97, 1.0]);
+          }
         }
       } else {
         // Multi-cluster rounded broadleaf canopy
@@ -3870,7 +3915,9 @@
         } else if (track.def.biome === 'canyon') {
           col = slope > 0.14 ? [0.54, 0.25, 0.15] : [Math.min(0.9, gCol[0] + hRel * 0.005), gCol[1], gCol[2]];
         } else if (track.def.biome === 'snow') {
-          col = slope > 0.18 ? [0.42, 0.46, 0.52] : gCol;
+          if (slope > 0.24) col = [0.34, 0.38, 0.44];
+          else if (slope > 0.14) col = [0.74, 0.81, 0.90];
+          else col = [0.92, 0.95, 0.99];
         } else {
           const shade = 0.88 + Math.min(0.28, hRel * 0.015);
           col = [Math.min(1, gCol[0] * shade), Math.min(1, gCol[1] * shade), Math.min(1, gCol[2] * shade)];
@@ -4531,8 +4578,7 @@
               placedScenery.push([px, pz]);
             } else if (track.def.biome === 'snow') {
               const th = (py > 8 ? 7.2 : 4.8) + tRng() * 2.8;
-              addOrganicTree(px, pGroundY - 1.2, pz, th + 1.2, 3.2 + tRng() * 0.9, [0.15, 0.32, 0.26], false);
-              foliage.addVerticalCylinder(px, pGroundY + th + 3.5, pz, 1.5, 0.3, 1.6, 7, [0.92, 0.95, 1.0]);
+              addOrganicTree(px, pGroundY - 1.2, pz, th + 1.2, 3.2 + tRng() * 0.9, [0.13, 0.28, 0.23], false);
               placedScenery.push([px, pz]);
             } else {
               if (track.def.water && pGroundY <= groundY + 0.15) {
@@ -6442,7 +6488,8 @@
     }
 
     const ident = _mIdent;
-    drawMesh(trackMeshes.ground, vp, ident, { tex: groundTex, shininess: 6, spec: 0.06, fresnel: 0.02, matType: 6.0 });
+    const useSnowTex = (tdef.biome === 'snow' || tdef.weather === 'snowing');
+    drawMesh(trackMeshes.ground, vp, ident, { tex: useSnowTex ? snowGroundTex : groundTex, shininess: useSnowTex ? 18 : 6, spec: useSnowTex ? 0.22 : 0.06, fresnel: useSnowTex ? 0.08 : 0.02, matType: 6.0 });
     drawMesh(trackMeshes.road, vp, ident, { tex: roadTex, shininess: 48, spec: 0.45, fresnel: 0.18, matType: 2.0 });
     drawMesh(trackMeshes.kerbs, vp, ident, { shininess: 14, spec: 0.22, fresnel: 0.02 });
     drawMesh(trackMeshes.walls, vp, ident, { tex: wallTex, shininess: 36, spec: 0.48, fresnel: 0.14 });
@@ -6735,36 +6782,99 @@
     if ((tdef.weather === 'drizzle' || tdef.weather === 'rain' || tdef.weather === 'storm' || tdef.weather === 'snowing') && window._weatherVis > 0.02) {
       if (!window._wDrops || window._wDropsType !== tdef.weather) {
         window._wDropsType = tdef.weather;
-        const nDrops = tdef.weather === 'storm' ? 170 : (tdef.weather === 'rain' ? 110 : (tdef.weather === 'drizzle' ? 50 : 85));
-        window._wDrops = Array.from({ length: nDrops }, () => ({
-          x: Math.random(),
-          y: Math.random(),
-          z: 0.35 + Math.random() * 0.65,
-          drift: (Math.random() - 0.5) * 0.08
-        }));
+        const nDrops = tdef.weather === 'storm' ? 170 : (tdef.weather === 'rain' ? 110 : (tdef.weather === 'drizzle' ? 50 : 240));
+        window._wDrops = Array.from({ length: nDrops }, () => {
+          const z = Math.pow(Math.random(), 1.35); // bias toward far/mid depth, fewer huge near flakes
+          return {
+            x: Math.random(),
+            y: Math.random(),
+            z: 0.18 + z * 0.82,
+            drift: (Math.random() - 0.5) * 0.09,
+            phase: Math.random() * Math.PI * 2,
+            freq: 1.2 + Math.random() * 2.2,
+            sizeJit: 0.72 + Math.random() * 0.65
+          };
+        });
+      }
+      if (!window._snowSprite) {
+        const sc = document.createElement('canvas');
+        sc.width = 32; sc.height = 32;
+        const sctx = sc.getContext('2d');
+        const sg = sctx.createRadialGradient(16, 16, 0.5, 16, 16, 15.5);
+        sg.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+        sg.addColorStop(0.32, 'rgba(242, 248, 255, 0.72)');
+        sg.addColorStop(0.68, 'rgba(225, 238, 255, 0.18)');
+        sg.addColorStop(1.0, 'rgba(220, 236, 255, 0.0)');
+        sctx.fillStyle = sg;
+        sctx.fillRect(0, 0, 32, 32);
+        window._snowSprite = sc;
       }
       const isSnow = tdef.weather === 'snowing';
-      const windNorm = tdef.weather === 'storm' ? -0.18 : (tdef.weather === 'rain' ? -0.05 : -0.03);
-      const steerShift = -(player.steerAngle || 0) * 0.12 * spdNorm;
+      const windNorm = tdef.weather === 'storm' ? -0.18 : (tdef.weather === 'snowing' ? -0.045 : (tdef.weather === 'rain' ? -0.05 : -0.03));
+      const steerShift = -(player.steerAngle || 0) * 0.16 * spdNorm;
       _speedCanvasDirty = true;
       const baseRgb = tdef.theme === 'night' ? '175, 210, 245' : '225, 238, 250';
+      const nowSec = nowMs * 0.001;
+      const vpX = 0.50, vpY = 0.40;
 
       for (const d of window._wDrops) {
-        const fallSpd = isSnow ? (0.14 + d.z * 0.14) : (1.15 + d.z * 1.15 + spdNorm * 0.55);
-        d.y += fallSpd * dt;
-        d.x += (windNorm + steerShift + d.drift) * d.z * dt;
-        if (d.y > 1.05) { d.y = -0.05; d.x = Math.random(); }
-        if (d.x < -0.05) d.x += 1.10;
-        if (d.x > 1.05) d.x -= 1.10;
-
-        const px = d.x * w2d, py = d.y * h2d;
         if (isSnow) {
-          const sr = 0.9 + d.z * 1.8;
-          speedCtx.fillStyle = `rgba(242, 248, 255, ${((0.25 + d.z * 0.42) * window._weatherVis).toFixed(3)})`;
-          speedCtx.beginPath();
-          speedCtx.arc(px, py, sr, 0, Math.PI * 2);
-          speedCtx.fill();
+          // 3D perspective expansion from horizon vanishing point + gentle wind flutter
+          const rx = d.x - vpX, ry = d.y - vpY;
+          const rush = spdNorm * (0.35 + d.z * d.z * 1.45) * dt;
+          const sway = Math.sin(nowSec * d.freq + d.phase) * (0.045 + d.z * 0.035);
+          const fallSpd = (0.07 + d.z * 0.19) * (1.0 + spdNorm * 0.35);
+          d.x += rx * rush + (windNorm + steerShift + d.drift + sway) * d.z * dt;
+          d.y += ry * rush + fallSpd * dt;
+
+          // Respawn cleanly near center/top when rushing out of frame or falling past bottom
+          if (d.y > 1.06 || d.x < -0.08 || d.x > 1.08 || d.y < -0.08) {
+            if (spdNorm > 0.25 && Math.random() < 0.65) {
+              const ang = Math.random() * Math.PI * 2;
+              const rad = 0.03 + Math.random() * 0.32;
+              d.x = vpX + Math.cos(ang) * rad;
+              d.y = vpY * 0.7 + Math.sin(ang) * rad * 0.65;
+            } else {
+              d.y = -0.04;
+              d.x = Math.random();
+            }
+          }
+
+          const px = d.x * w2d, py = d.y * h2d;
+          const alpha = Math.min(0.82, (0.14 + d.z * 0.46) * window._weatherVis);
+          const streakFactor = spdNorm * d.z * d.z;
+          const sr = (1.8 + d.z * 4.6) * d.sizeJit;
+
+          if (streakFactor > 0.14) {
+            // Soft motion-blurred snow streak radiating from vanishing point + fall direction
+            const vx = (d.x - vpX) * w2d * 0.09 * streakFactor + (windNorm + steerShift) * 26 * d.z;
+            const vy = ((d.y - vpY) * h2d * 0.09 + 18 * d.z) * streakFactor;
+            const x0 = px - vx, y0 = py - vy;
+            const grad = speedCtx.createLinearGradient(x0, y0, px, py);
+            grad.addColorStop(0.0, 'rgba(240, 247, 255, 0)');
+            grad.addColorStop(0.65, `rgba(242, 248, 255, ${(alpha * 0.55).toFixed(3)})`);
+            grad.addColorStop(1.0, `rgba(255, 255, 255, ${(alpha * 0.85).toFixed(3)})`);
+            speedCtx.strokeStyle = grad;
+            speedCtx.lineWidth = Math.max(1.1, sr * 0.42);
+            speedCtx.lineCap = 'round';
+            speedCtx.beginPath();
+            speedCtx.moveTo(x0, y0);
+            speedCtx.lineTo(px, py);
+            speedCtx.stroke();
+          } else {
+            // Soft feathered bokeh snowflake sprite (zero hard circle edges!)
+            speedCtx.globalAlpha = alpha;
+            speedCtx.drawImage(window._snowSprite, px - sr, py - sr, sr * 2, sr * 2);
+            speedCtx.globalAlpha = 1.0;
+          }
         } else {
+          const fallSpd = 1.15 + d.z * 1.15 + spdNorm * 0.55;
+          d.y += fallSpd * dt;
+          d.x += (windNorm + steerShift + d.drift) * d.z * dt;
+          if (d.y > 1.05) { d.y = -0.05; d.x = Math.random(); }
+          if (d.x < -0.05) d.x += 1.10;
+          if (d.x > 1.05) d.x -= 1.10;
+          const px = d.x * w2d, py = d.y * h2d;
           const len = (14 + d.z * 20) * (1.0 + spdNorm * 0.45);
           const dx = (windNorm + steerShift) * len * 1.4;
           const a = ((0.07 + d.z * 0.16) * window._weatherVis).toFixed(3);
